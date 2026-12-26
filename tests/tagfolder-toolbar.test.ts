@@ -108,6 +108,47 @@ describe("sort toolbar", () => {
 		expect(showOrder).toHaveBeenCalledOnce();
 	});
 
+	it("renders links actions in the shared order with matching icons and active states", async () => {
+		await renderToolbar({ viewType: "links", isViewSwitchable: true });
+		const buttons = Array.from(target.querySelectorAll<HTMLElement>(".nav-action-button"));
+		expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
+			"New note",
+			"Change sort order",
+			"Expand limit",
+			"Search",
+			"Switch List/Tree",
+			"Toggle Incoming",
+			"Toggle Outgoing",
+			"Toggle Incoming&Outgoing",
+			"Toggle Hide indirect notes",
+			"Collapse all",
+		]);
+		expect(
+			buttons.map((button) => button.querySelector(":scope > svg")?.getAttribute("data-icon")),
+		).toEqual([
+			"lucide-edit",
+			"lucide-sort-asc",
+			"stacked-levels",
+			"search",
+			"lucide-arrow-left-right",
+			"links-coming-in",
+			"links-going-out",
+			"lucide-link-2",
+			"link",
+			"lucide-chevrons-down-up",
+		]);
+		const byLabel = (label: string) =>
+			buttons.find((button) => button.getAttribute("aria-label") === label);
+		expect(byLabel("Toggle Incoming&Outgoing")?.classList.contains("is-active")).toBe(true);
+		expect(byLabel("Toggle Hide indirect notes")?.classList.contains("is-active")).toBe(true);
+		expect(byLabel("Toggle Incoming")?.classList.contains("is-active")).toBe(false);
+		expect(byLabel("Search")?.classList.contains("is-active")).toBe(false);
+
+		byLabel("Search")!.click();
+		await tick();
+		expect(byLabel("Search")?.classList.contains("is-active")).toBe(true);
+	});
+
 	it.each(["tags", "links"] as const)("preserves the %s tree toolbar", async (viewType) => {
 		const showOrder = await renderToolbar({ viewType });
 		sortButton().click();

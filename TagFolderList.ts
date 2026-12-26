@@ -59,7 +59,7 @@ export class TagFolderList extends TagFolderViewBase {
 		this.switchView = this.switchView.bind(this);
 	}
 
-	async newNote(evt: MouseEvent) {
+	async newNote() {
 		await this.plugin.createNewNote(this.state.tags);
 	}
 
@@ -85,6 +85,7 @@ export class TagFolderList extends TagFolderViewBase {
 				newNote: this.newNote.bind(this),
 				openScrollView: this.plugin.openScrollView.bind(this.plugin),
 				isViewSwitchable: this.plugin.settings.useMultiPaneList,
+				actionPlacement: this.actionPlacement,
 				switchView: this.switchView.bind(this),
 				saveSettings: this.saveSettings.bind(this),
 				stateStore: this.stateStore,

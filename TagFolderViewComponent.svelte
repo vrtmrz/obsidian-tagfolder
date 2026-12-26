@@ -15,9 +15,9 @@
 		type TagFolderListState,
 	} from "./types";
 	import V2TreeFolderComponent from "./V2TreeFolderComponent.svelte";
-	import { t } from "./i18n";
+	import { t, tr } from "./i18n";
 	import { onDestroy, onMount, tick } from "svelte";
-	import { setIcon } from "obsidian";
+	import { setIcon, type Menu } from "obsidian";
 	import { trimTrailingSlash } from "./util";
 	import { isVisibleInArchiveBranch, parseTagFilterPatterns } from "./tag-filters";
 	import { setContext } from "svelte";
@@ -36,9 +36,9 @@
 			targetTag?: string,
 			targetItems?: ViewItem[],
 		) => void;
-		showLevelSelect: (evt: MouseEvent) => void;
-		showOrder: (evt: MouseEvent) => void;
-		newNote: (evt: MouseEvent) => void;
+		showLevelSelect: (evt: MouseEvent | KeyboardEvent) => void;
+		showOrder: (evt: MouseEvent | KeyboardEvent) => void;
+		newNote: () => void | Promise<void>;
 		openScrollView: (
 			leaf: undefined,
 			title: string,
@@ -46,6 +46,7 @@
 			files: string[],
 		) => Promise<void>;
 		isViewSwitchable: boolean;
+		actionPlacement?: "toolbar" | "pane-menu";
 		switchView: () => void;
 		viewType?: TREE_TYPE;
 		stateStore?: Writable<TagFolderListState>;
@@ -64,6 +65,7 @@
 		newNote,
 		openScrollView,
 		isViewSwitchable,
+		actionPlacement = "toolbar",
 		switchView,
 		viewType = "tags",
 		stateStore,
@@ -138,17 +140,7 @@
 		}
 	}
 	let iconDivEl = $state<HTMLDivElement>();
-	let newNoteIcon = $state("");
 	let folderIcon = $state("");
-	let upAndDownArrowsIcon = $state("");
-	let stackedLevels = $state("");
-	let searchIcon = $state("");
-	let switchIcon = $state("");
-	let outgoingIcon = $state("");
-	let incomingIcon = $state("");
-	let bothIcon = $state("");
-	let linkIcon = $state("");
-	let closeAllIcon = $state("");
 
 	async function switchIncoming() {
 		let newSet = { ..._setting };
@@ -237,32 +229,6 @@
 		if (iconDivEl) {
 			setIcon(iconDivEl, "right-triangle");
 			folderIcon = `${iconDivEl.innerHTML}`;
-			setIcon(iconDivEl, "lucide-edit");
-			newNoteIcon = `${iconDivEl.innerHTML}`;
-			setIcon(iconDivEl, "lucide-sort-asc");
-			upAndDownArrowsIcon = iconDivEl.innerHTML;
-			if (isMainTree) {
-				setIcon(iconDivEl, "stacked-levels");
-				stackedLevels = iconDivEl.innerHTML;
-				setIcon(iconDivEl, "search");
-				searchIcon = iconDivEl.innerHTML;
-			}
-			if (viewType == "links") {
-				setIcon(iconDivEl, "links-coming-in");
-				incomingIcon = iconDivEl.innerHTML;
-				setIcon(iconDivEl, "links-going-out");
-				outgoingIcon = iconDivEl.innerHTML;
-				setIcon(iconDivEl, "link");
-				linkIcon = iconDivEl.innerHTML;
-				setIcon(iconDivEl, "lucide-link-2");
-				bothIcon = iconDivEl.innerHTML;
-			}
-			setIcon(iconDivEl, "lucide-arrow-left-right");
-
-			switchIcon = iconDivEl.innerHTML;
-
-			setIcon(iconDivEl, "lucide-chevrons-down-up");
-			closeAllIcon = iconDivEl.innerHTML;
 		}
 		const int = window.setInterval(() => {
 			performHide.set(Date.now());
@@ -313,115 +279,119 @@
 			return prev;
 		});
 	}
+
+	interface ViewAction {
+		id: string;
+		title: string;
+		icon: string;
+		onClick: (evt: MouseEvent | KeyboardEvent) => void | Promise<void>;
+		checked?: boolean;
+	}
+
+	function toolbarIcon(node: HTMLElement, iconId: string) {
+		setIcon(node, iconId);
+	}
+
+	const viewActions = $derived.by((): ViewAction[] => {
+		const actions: ViewAction[] = [
+			{ id: "new-note", title: "New note", icon: "lucide-edit", onClick: newNote },
+			{ id: "sort-order", title: "Change sort order", icon: "lucide-sort-asc", onClick: showOrder },
+		];
+		if (isMainTree) {
+			actions.push(
+				{ id: "expand-limit", title: "Expand limit", icon: "stacked-levels", onClick: showLevelSelect },
+				{ id: "search", title: "Search", icon: "search", onClick: toggleSearch, checked: showSearch },
+			);
+		}
+		if (isViewSwitchable) {
+			actions.push({
+				id: "switch-view",
+				title: "Switch List/Tree",
+				icon: "lucide-arrow-left-right",
+				onClick: doSwitch,
+			});
+		}
+		if (viewType == "links") {
+			actions.push(
+				{
+					id: "toggle-incoming",
+					title: "Toggle Incoming",
+					icon: "links-coming-in",
+					onClick: switchIncoming,
+					checked: incomingEnabled,
+				},
+				{
+					id: "toggle-outgoing",
+					title: "Toggle Outgoing",
+					icon: "links-going-out",
+					onClick: switchOutgoing,
+					checked: outgoingEnabled,
+				},
+				{
+					id: "toggle-both",
+					title: "Toggle Incoming&Outgoing",
+					icon: "lucide-link-2",
+					onClick: switchBoth,
+					checked: bothEnabled,
+				},
+				{
+					id: "toggle-hide-indirect",
+					title: "Toggle Hide indirect notes",
+					icon: "link",
+					onClick: switchOnlyFDR,
+					checked: onlyFDREnabled,
+				},
+			);
+		}
+		if (isMainTree) {
+			actions.push({
+				id: "collapse-all",
+				title: "Collapse all",
+				icon: "lucide-chevrons-down-up",
+				onClick: closeAllOpenedFolders,
+			});
+		}
+		return actions;
+	});
+
+	/**
+	 * Adds the toolbar actions to a pane menu using this component's
+	 * current state and callbacks. Called by the view on mobile
+	 * 1.16+ (see TagFolderViewBase.onPaneMenu) where the custom
+	 * toolbar rendered by this component is hidden.
+	 */
+	export function addPaneMenuItems(menu: Menu) {
+		for (const action of viewActions) {
+			menu.addItem((item) => {
+				item.setTitle(tr(action.title)).setIcon(action.icon);
+				if (action.checked !== undefined) {
+					item.setChecked(action.checked);
+				}
+				item.onClick(action.onClick);
+				return item;
+			});
+		}
+	}
 </script>
 
 <div hidden bind:this={iconDivEl}></div>
+{#if actionPlacement === "toolbar"}
 <div class="nav-header">
 	<div class="nav-buttons-container tagfolder-buttons-container">
-		<!-- svelte-ignore a11y_click_events_have_key_events -->
-		<!-- svelte-ignore a11y_no_static_element_interactions -->
-		<div
-			class="clickable-icon nav-action-button"
-			aria-label={$t("New note")}
-			onclick={newNote}
-		>
-			{@html newNoteIcon}
-		</div>
-		<!-- svelte-ignore a11y_click_events_have_key_events -->
-		<!-- svelte-ignore a11y_no_static_element_interactions -->
-		<div
-			class="clickable-icon nav-action-button"
-			aria-label={$t("Change sort order")}
-			onclick={showOrder}
-		>
-			{@html upAndDownArrowsIcon}
-		</div>
-		{#if isMainTree}
+		{#each viewActions as action (action.id)}
 			<!-- svelte-ignore a11y_click_events_have_key_events -->
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div
 				class="clickable-icon nav-action-button"
-				aria-label={$t("Expand limit")}
-				onclick={showLevelSelect}
-			>
-				{@html stackedLevels}
-			</div>
-			<!-- svelte-ignore a11y_click_events_have_key_events -->
-			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<div
-				class={`clickable-icon nav-action-button ${showSearch ? " is-active" : ""}`}
-				aria-label={$t("Search")}
-				onclick={toggleSearch}
-			>
-				{@html searchIcon}
-			</div>
-		{/if}
-		{#if isViewSwitchable}
-			<!-- svelte-ignore a11y_click_events_have_key_events -->
-			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<div
-				class="clickable-icon nav-action-button"
-				aria-label={$t("Switch List/Tree")}
-				onclick={doSwitch}
-			>
-				{@html switchIcon}
-			</div>
-		{/if}
-		{#if viewType == "links"}
-			<!-- svelte-ignore a11y_click_events_have_key_events -->
-			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<div
-				class="clickable-icon nav-action-button"
-				class:is-active={incomingEnabled}
-				aria-label={$t("Toggle Incoming")}
-				onclick={switchIncoming}
-			>
-				{@html incomingIcon}
-			</div>
-			<!-- svelte-ignore a11y_click_events_have_key_events -->
-			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<div
-				class="clickable-icon nav-action-button"
-				class:is-active={outgoingEnabled}
-				aria-label={$t("Toggle Outgoing")}
-				onclick={switchOutgoing}
-			>
-				{@html outgoingIcon}
-			</div>
-			<!-- svelte-ignore a11y_click_events_have_key_events -->
-			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<div
-				class="clickable-icon nav-action-button"
-				class:is-active={bothEnabled}
-				aria-label={$t("Toggle Incoming&Outgoing")}
-				onclick={switchBoth}
-			>
-				{@html bothIcon}
-			</div>
-			<!-- svelte-ignore a11y_click_events_have_key_events -->
-			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<div
-				class="clickable-icon nav-action-button"
-				class:is-active={onlyFDREnabled}
-				aria-label={$t("Toggle Hide indirect notes")}
-				onclick={switchOnlyFDR}
-			>
-				{@html linkIcon}
-			</div>
-		{/if}
-		{#if isMainTree}
-			<!-- svelte-ignore a11y_click_events_have_key_events -->
-			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<div
-				class="clickable-icon nav-action-button"
-				aria-label={$t("Collapse all")}
-				onclick={closeAllOpenedFolders}
-			>
-				{@html closeAllIcon}
-			</div>
-		{/if}
+				class:is-active={action.checked}
+				aria-label={$t(action.title)}
+				onclick={action.onClick}
+				use:toolbarIcon={action.icon}
+			></div>
+		{/each}
 	</div>
 </div>
+{/if}
 {#if showSearch && isMainTree}
 	<div class="search-row">
 		<div class="search-input-container global-search-input-container">

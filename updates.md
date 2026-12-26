@@ -1,3 +1,9 @@
+## Unreleased
+
+### Fixes
+
+-   On Obsidian Mobile 1.16 and later, open **More options** (•••) next to the sidebar view switcher to access TagFolder actions such as **Search**, **Change sort order**, and **Expand limit**. The switcher previously covered the toolbar.
+
 ## 0.18.24
 
 4th November, 2026
