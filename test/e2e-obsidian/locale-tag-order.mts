@@ -177,6 +177,24 @@ async function selectGroupingInMenu(page: Page, descending: boolean, chinese: bo
 	await page.locator(".menu-item").filter({ hasText: new RegExp(`^Tag grouping ${direction}$`) }).click();
 }
 
+async function selectTagSortInMenu(page: Page, descending: boolean): Promise<void> {
+	await page.locator(treeSelector).getByLabel("Change sort order", { exact: true }).click();
+	await page.locator(".menu-item").filter({ hasText: /^Tags$/ }).click();
+	await page.locator(".menu-item").filter({
+		hasText: descending ? /^Tag name Descending$/ : /^Tag name Ascending$/,
+	}).click();
+}
+
+async function waitForTaskTagOrder(page: Page, descending: boolean): Promise<void> {
+	await page.waitForFunction(({ selector, descending }) => {
+		const titles = Array.from(document.querySelectorAll<HTMLElement>(selector), (element) =>
+			element.querySelector(".tf-tag-each")?.textContent?.trim() ?? element.textContent?.trim() ?? "");
+		const task2 = titles.indexOf("task2");
+		const task10 = titles.indexOf("task10");
+		return task2 >= 0 && task10 >= 0 && (descending ? task10 < task2 : task2 < task10);
+	}, { selector: `${treeSelector} .nav-folder.mod-root > .nav-folder > .nav-folder-title .tagfolder-titletagname`, descending }, { timeout: 10_000 });
+}
+
 function projectTag(page: Page): Locator {
 	return page.locator(`${treeSelector} .tagfolder-titletagname`).filter({ hasText: /^project$/ });
 }
@@ -195,6 +213,11 @@ async function prepareLeftPane(page: Page): Promise<void> {
 		await app.plugins.plugins[id].activateView();
 	}, TAGFOLDER_PLUGIN_ID);
 	await page.locator(treeSelector).getByLabel("Collapse all", { exact: true }).click();
+	await waitForTaskTagOrder(page, false);
+	await selectTagSortInMenu(page, true);
+	await waitForTaskTagOrder(page, true);
+	await selectTagSortInMenu(page, false);
+	await waitForTaskTagOrder(page, false);
 	await projectTag(page).scrollIntoViewIfNeeded();
 	await projectTag(page).click();
 }

@@ -2,7 +2,8 @@
 
 ### Fixes
 
--   On Obsidian Mobile 1.16 and later, open **More options** (•••) next to the sidebar view switcher to access TagFolder actions such as **Search**, **Change sort order**, and **Expand limit**. The switcher previously covered the toolbar.
+-   On Obsidian Mobile 1.16 and later, the sidebar view switcher could cover the TagFolder toolbar. Open **More options** (•••) beside the switcher to search, set the expansion limit or change the sort order for tags and notes separately.
+-   Changing the sort order while the tree is updating now applies the latest selection without waiting for another refresh.
 
 ## 0.18.24
 

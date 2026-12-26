@@ -15,7 +15,7 @@
 		type TagFolderListState,
 	} from "./types";
 	import V2TreeFolderComponent from "./V2TreeFolderComponent.svelte";
-	import { t, tr } from "./i18n";
+	import { resolvedLocale, t, tr } from "./i18n";
 	import { onDestroy, onMount, tick } from "svelte";
 	import { setIcon, type Menu } from "obsidian";
 	import { trimTrailingSlash } from "./util";
@@ -38,6 +38,8 @@
 		) => void;
 		showLevelSelect: (evt: MouseEvent | KeyboardEvent) => void;
 		showOrder: (evt: MouseEvent | KeyboardEvent) => void;
+		showTagOrder?: (evt: MouseEvent | KeyboardEvent) => void;
+		showItemOrder?: (evt: MouseEvent | KeyboardEvent) => void;
 		newNote: () => void | Promise<void>;
 		openScrollView: (
 			leaf: undefined,
@@ -62,6 +64,8 @@
 		showMenu,
 		showLevelSelect,
 		showOrder,
+		showTagOrder,
+		showItemOrder,
 		newNote,
 		openScrollView,
 		isViewSwitchable,
@@ -295,8 +299,17 @@
 	const viewActions = $derived.by((): ViewAction[] => {
 		const actions: ViewAction[] = [
 			{ id: "new-note", title: "New note", icon: "lucide-edit", onClick: newNote },
-			{ id: "sort-order", title: "Change sort order", icon: "lucide-sort-asc", onClick: showOrder },
 		];
+		if (actionPlacement == "pane-menu" && isMainTree && showTagOrder && showItemOrder) {
+			actions.push(
+				{ id: "tag-sort-order", title: "Change tag sort order", icon: "lucide-sort-asc", onClick: showTagOrder },
+				{ id: "item-sort-order", title: "Change item sort order", icon: "lucide-sort-asc", onClick: showItemOrder },
+			);
+		} else {
+			actions.push(
+				{ id: "sort-order", title: "Change sort order", icon: "lucide-sort-asc", onClick: showOrder },
+			);
+		}
 		if (isMainTree) {
 			actions.push(
 				{ id: "expand-limit", title: "Expand limit", icon: "stacked-levels", onClick: showLevelSelect },
@@ -354,6 +367,16 @@
 		return actions;
 	});
 
+	function paneActionTitle(action: ViewAction): string {
+		if ($resolvedLocale == "zh-CN" && action.id == "tag-sort-order") {
+			return `${tr("Change sort order")} ${tr("Tags")}`;
+		}
+		if ($resolvedLocale == "zh-CN" && action.id == "item-sort-order") {
+			return `${tr("Change sort order")} ${tr("Items")}`;
+		}
+		return tr(action.title);
+	}
+
 	/**
 	 * Adds the toolbar actions to a pane menu using this component's
 	 * current state and callbacks. Called by the view on mobile
@@ -363,7 +386,7 @@
 	export function addPaneMenuItems(menu: Menu) {
 		for (const action of viewActions) {
 			menu.addItem((item) => {
-				item.setTitle(tr(action.title)).setIcon(action.icon);
+				item.setTitle(paneActionTitle(action)).setIcon(action.icon);
 				if (action.checked !== undefined) {
 					item.setChecked(action.checked);
 				}

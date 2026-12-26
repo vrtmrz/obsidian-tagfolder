@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setAppLanguage } from "../locale";
 import {
 	DEFAULT_SETTINGS,
@@ -12,6 +12,7 @@ import {
 	pathMatch,
 	removeIntermediatePath,
 	selectCompareMethodItemsByTagGroup,
+	scheduleOnceIfDuplicated,
 	selectCompareMethodTags,
 	V2FI_IDX_TAG,
 } from "../util";
@@ -208,5 +209,90 @@ describe("item sorting by tag grouping", () => {
 		];
 		const sorted = [...items].sort(grouped("TAGGROUP_DESC"));
 		expect(names(sorted)).toEqual(["a", "c", "e"]);
+	});
+});
+
+describe("scheduleOnceIfDuplicated", () => {
+	function gate() {
+		let release!: () => void;
+		const promise = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		return { promise, release };
+	}
+
+	it("coalesces calls arriving during the initial delay", async () => {
+		const applied: string[] = [];
+		const first = scheduleOnceIfDuplicated("probe-initial-delay", () => {
+			applied.push("first");
+			return Promise.resolve();
+		});
+		void scheduleOnceIfDuplicated("probe-initial-delay", () => {
+			applied.push("latest");
+			return Promise.resolve();
+		});
+		await first;
+		expect(applied).toEqual(["latest"]);
+	});
+
+	it("runs the latest work queued while a gated proc is running, without a further call", async () => {
+		const key = "probe-queued-latest";
+		const { promise, release } = gate();
+		const applied: string[] = [];
+		const started: string[] = [];
+		const first = scheduleOnceIfDuplicated(key, async () => {
+			started.push("started");
+			await promise;
+			applied.push("NAME_ASC");
+		});
+
+		// Ensure the first proc is running (past the initial delay)
+		// before queueing the descending update.
+		await vi.waitFor(() => expect(started).toEqual(["started"]));
+		void scheduleOnceIfDuplicated(key, () => {
+			applied.push("superseded");
+			return Promise.resolve();
+		});
+		void scheduleOnceIfDuplicated(key, () => {
+			applied.push("NAME_DESC");
+			return Promise.resolve();
+		});
+
+		release();
+		await first;
+		expect(applied).toEqual(["NAME_ASC", "NAME_DESC"]);
+	});
+
+	it("keeps keys independent and drains queued work after an error without replaying it", async () => {
+		const keyA = "probe-error-a";
+		const keyB = "probe-error-b";
+		const { promise, release } = gate();
+		const applied: string[] = [];
+		const started: string[] = [];
+		const first = scheduleOnceIfDuplicated(keyA, async () => {
+			started.push("started");
+			await promise;
+			throw new Error("boom");
+		});
+		await vi.waitFor(() => expect(started).toEqual(["started"]));
+		void scheduleOnceIfDuplicated(keyA, () => {
+			applied.push("A-queued");
+			return Promise.resolve();
+		});
+		await scheduleOnceIfDuplicated(keyB, () => {
+			applied.push("B");
+			return Promise.resolve();
+		});
+		expect(applied).toEqual(["B"]);
+
+		release();
+		await expect(first).rejects.toThrow("boom");
+		expect(applied).toEqual(["B", "A-queued"]);
+
+		await scheduleOnceIfDuplicated(keyA, () => {
+			applied.push("A-third");
+			return Promise.resolve();
+		});
+		expect(applied).toEqual(["B", "A-queued", "A-third"]);
 	});
 });

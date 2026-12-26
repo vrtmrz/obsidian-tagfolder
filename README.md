@@ -66,7 +66,11 @@ Old Note: #dev #readme #2021/12/10 #status/abandoned
 
 ### Sort notes and tags
 
-Use the `Change sort order` button in the toolbar. In the tag tree, choose `Items` to sort notes or `Tags` to sort tag folders. In a separate file list pane, the note-order options appear directly in the menu.
+On Obsidian Mobile 1.16 and later, open **More options** (•••) next to the sidebar view switcher. In the tree, choose **Change tag sort order** to sort folders or **Change item sort order** to sort notes.
+
+On desktop and earlier mobile versions, select **Change sort order** in the toolbar, then **Tags** or **Items**.
+
+In a separate file list, **Change sort order** opens the note-order options directly.
 
 Choose `Tag grouping Ascending` or `Tag grouping Descending` to keep notes together by their written tag sequence. For example, `#project #client` and `#project #client #report` share the same leading tags and stay together. See [Order method](#order-method) under **Files** for the full ordering rules.
 

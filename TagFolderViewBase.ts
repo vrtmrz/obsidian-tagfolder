@@ -186,77 +186,84 @@ export abstract class TagFolderViewBase extends ItemView {
 		}
 	}
 
+	/**
+	 * Adds sort choices for `field` to a menu, marking the current
+	 * setting. The plugin is captured when the menu is built, so
+	 * each choice handler needs neither `this` nor an async callback.
+	 */
+	private addSortOrderItems<K extends "sortTypeTag" | "sortType">(
+		targetMenu: Menu,
+		field: K,
+		labels: Record<string, string>,
+	) {
+		const plugin = this.plugin;
+		const currentSetting = plugin.settings[field];
+		for (const key in labels) {
+			for (const direction in OrderDirection) {
+				const value = `${key}_${direction}` as TagFolderSettings[K];
+				targetMenu.addItem((item) => {
+					item.setTitle(`${tr(labels[key])} ${tr(OrderDirection[direction])}`);
+					item.onClick(() => {
+						try {
+							plugin.settings[field] = value;
+							void plugin.saveSettings().catch(() => {
+								new Notice(tr("Failed to save settings."));
+							});
+						} catch {
+							new Notice(tr("Failed to save settings."));
+						}
+					});
+					if (value == currentSetting) {
+						item.setIcon("checkmark");
+					}
+					return item;
+				});
+			}
+		}
+	}
+
+	/** Opens the tag sort choices directly, for the mobile pane menu. */
+	showTagOrder(evt: MouseEvent | KeyboardEvent) {
+		const menu = new Menu();
+		this.addSortOrderItems(menu, "sortTypeTag", OrderKeyTag);
+		this.showViewActionMenu(menu, evt, "primary");
+	}
+
+	/** Opens the item sort choices directly, for the mobile pane menu. */
+	showItemOrder(evt: MouseEvent | KeyboardEvent) {
+		const menu = new Menu();
+		this.addSortOrderItems(menu, "sortType", OrderKeyItem);
+		this.showViewActionMenu(menu, evt, "primary");
+	}
+
+	/**
+	 * Opens the sort menu for the current view. Tree views nest
+	 * tag and item choices under separate items, while list views
+	 * show the item choices directly.
+	 */
 	showOrder(evt: MouseEvent | KeyboardEvent) {
 		const menu = new Menu();
-
-		const addItemOrders = (targetMenu: Menu) => {
-			for (const key in OrderKeyItem) {
-				for (const direction in OrderDirection) {
-					targetMenu.addItem((item) => {
-						const newSetting = `${key}_${direction}`;
-						item.setTitle(
-							tr(OrderKeyItem[key]) +
-							" " +
-							tr(OrderDirection[direction])
-						).onClick(async () => {
-							//@ts-ignore
-							this.plugin.settings.sortType = newSetting;
-							await this.plugin.saveSettings();
-						});
-						if (
-							newSetting == this.plugin.settings.sortType
-						) {
-							item.setIcon("checkmark");
-						}
-						return item;
-					});
-				}
-			}
-		};
 
 		const isListView = this.getViewType() == VIEW_TYPE_TAGFOLDER_LIST;
 		if (!isListView) menu.addItem((item) => {
 			item.setTitle(tr("Tags"))
 				.setIcon("hashtag")
-				.onClick((evt2) => {
+				.onClick(() => {
 					const menu2 = new Menu();
-					for (const key in OrderKeyTag) {
-						for (const direction in OrderDirection) {
-							menu2.addItem((item) => {
-								const newSetting = `${key}_${direction}`;
-								item.setTitle(
-									tr(OrderKeyTag[key]) +
-									" " +
-									tr(OrderDirection[direction])
-								).onClick(async () => {
-									//@ts-ignore
-									this.plugin.settings.sortTypeTag =
-										newSetting;
-									await this.plugin.saveSettings();
-								});
-								if (
-									newSetting ==
-									this.plugin.settings.sortTypeTag
-								) {
-									item.setIcon("checkmark");
-								}
-								return item;
-							});
-						}
-					}
+					this.addSortOrderItems(menu2, "sortTypeTag", OrderKeyTag);
 					this.showViewActionMenu(menu2, evt, "submenu");
 				});
 			return item;
 		});
 		if (isListView) {
-			addItemOrders(menu);
+			this.addSortOrderItems(menu, "sortType", OrderKeyItem);
 		} else {
 			menu.addItem((item) => {
 				item.setTitle(tr("Items"))
 					.setIcon("document")
-					.onClick((evt2) => {
+					.onClick(() => {
 						const menu2 = new Menu();
-						addItemOrders(menu2);
+						this.addSortOrderItems(menu2, "sortType", OrderKeyItem);
 						this.showViewActionMenu(menu2, evt, "submenu");
 					});
 				return item;

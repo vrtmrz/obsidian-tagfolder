@@ -598,28 +598,41 @@ const runningProcess = new Set<string>();
 
 
 
+/**
+ * Runs `proc` exclusively for `key`.
+ *
+ * Calls arriving during the brief delay, or while a previous
+ * call is running, coalesce so only the latest queued work
+ * runs afterwards. Queued work is drained even if the running
+ * work fails, and the first error is then rethrown.
+ */
 export async function scheduleOnceIfDuplicated<T>(key: string, proc: () => Promise<T>): Promise<void> {
+	waitingProcess.set(key, proc);
 	if (runningProcess.has(key)) {
-		waitingProcess.set(key, proc);
 		return;
 	}
+	runningProcess.add(key);
+	let failure: { error: unknown } | undefined;
 	try {
-		runningProcess.add(key);
-		await delay(3);
-		if (waitingProcess.has(key)) {
-			const nextProc = waitingProcess.get(key)!;
+		while (waitingProcess.has(key)) {
+			const current = waitingProcess.get(key)!;
 			waitingProcess.delete(key);
-			runningProcess.delete(key);
-			return scheduleOnceIfDuplicated(key, nextProc);
-		} else {
-			//console.log(`run!! ${key}`);
-			await proc();
+			await delay(3);
+			if (waitingProcess.has(key)) {
+				continue;
+			}
+			try {
+				await current();
+			} catch (error) {
+				failure ??= { error };
+			}
 		}
-	}
-	finally {
+	} finally {
 		runningProcess.delete(key);
 	}
-
+	if (failure) {
+		throw failure.error;
+	}
 }
 
 export function isSameAny(a: unknown, b: unknown) {

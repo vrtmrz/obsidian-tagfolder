@@ -314,7 +314,8 @@ describe("mobile pane-menu toolbar (Obsidian 1.16)", () => {
 		const menu = openPaneMenu(view);
 		expect(titles(menu)).toEqual([
 			"New note",
-			"Change sort order",
+			"Change tag sort order",
+			"Change item sort order",
 			"Expand limit",
 			"Search",
 			"Switch List/Tree",
@@ -367,7 +368,8 @@ describe("mobile pane-menu toolbar (Obsidian 1.16)", () => {
 		let menu = openPaneMenu(view);
 		expect(titles(menu)).toEqual([
 			"New note",
-			"Change sort order",
+			"Change tag sort order",
+			"Change item sort order",
 			"Expand limit",
 			"Search",
 			"Switch List/Tree",
@@ -420,10 +422,21 @@ describe("mobile pane-menu toolbar (Obsidian 1.16)", () => {
 		await itemByTitle(menu, "New note").click(evt);
 		expect(app.commands.executeCommandById).toHaveBeenCalledWith("file-explorer:new-file");
 
-		await itemByTitle(menu, "Change sort order").click(evt);
-		const sortMenu = menuInstances[menuInstances.length - 1];
-		expect(sortMenu).not.toBe(menu);
-		expect(titles(sortMenu)).toEqual(["Tags", "Items"]);
+		await itemByTitle(menu, "Change tag sort order").click(evt);
+		const tagsMenu = menuInstances[menuInstances.length - 1];
+		expect(tagsMenu).not.toBe(menu);
+		expect(titles(tagsMenu)).toEqual([
+			"Tag name Ascending",
+			"Tag name Descending",
+			"Count of items Ascending",
+			"Count of items Descending",
+		]);
+
+		await itemByTitle(menu, "Change item sort order").click(evt);
+		const itemsMenu = menuInstances[menuInstances.length - 1];
+		expect(itemsMenu).not.toBe(menu);
+		expect(titles(itemsMenu)).toHaveLength(12);
+		expect(titles(itemsMenu)).toContain("Displaying name Ascending");
 
 		await itemByTitle(menu, "Expand limit").click(evt);
 		const levelMenu = menuInstances[menuInstances.length - 1];
@@ -436,7 +449,7 @@ describe("mobile pane-menu toolbar (Obsidian 1.16)", () => {
 		expect(get(v2expandedTags).size).toBe(0);
 	});
 
-	it("positions sort, submenu and level menus at the bottom-centre of the visible container on affected mobile", async () => {
+	it("positions direct tag, item and level menus at the bottom-centre of the visible container on affected mobile", async () => {
 		useAffectedMobile();
 		const { view } = createTagsView(createPlugin({ useMultiPaneList: true }), "tags");
 		await openView(view);
@@ -448,28 +461,22 @@ describe("mobile pane-menu toolbar (Obsidian 1.16)", () => {
 		stubContainerRect(view, { left: -vw / 4, top: vh / 4, right: vw / 2, bottom: vh + vh / 4 });
 		const pane = openPaneMenu(view);
 		const evt = new MouseEvent("click", { clientX: 5, clientY: 6 });
-		await itemByTitle(pane, "Change sort order").click(evt);
-		const topMenu = menuInstances[menuInstances.length - 1];
-		expect(topMenu.position).toEqual({ x: vw / 4, y: vh - 1 });
-		expect(topMenu.positionDocument).toBe(doc);
-		expect(topMenu.mouseEvent).toBeUndefined();
-
-		// Second level recomputes the rect fresh at click time.
-		stubContainerRect(view, { left: vw / 2, top: 0, right: vw, bottom: vh / 2 });
-		await itemByTitle(topMenu, "Tags").click(new MouseEvent("click", { clientX: 1, clientY: 2 }));
+		await itemByTitle(pane, "Change tag sort order").click(evt);
 		const tagsMenu = menuInstances[menuInstances.length - 1];
-		expect(tagsMenu).not.toBe(topMenu);
-		expect(tagsMenu.position).toEqual({ x: (vw / 2 + vw) / 2, y: vh / 2 - 1 });
+		expect(tagsMenu.position).toEqual({ x: vw / 4, y: vh - 1 });
 		expect(tagsMenu.positionDocument).toBe(doc);
 		expect(tagsMenu.mouseEvent).toBeUndefined();
 
-		stubContainerRect(view, { left: 0, top: 0, right: vw / 2, bottom: vh / 2 });
-		await itemByTitle(topMenu, "Items").click(new MouseEvent("click", { clientX: 3, clientY: 4 }));
+		// Each direct menu recomputes the rect fresh at open time.
+		stubContainerRect(view, { left: vw / 2, top: 0, right: vw, bottom: vh / 2 });
+		await itemByTitle(pane, "Change item sort order").click(new MouseEvent("click", { clientX: 1, clientY: 2 }));
 		const itemsMenu = menuInstances[menuInstances.length - 1];
-		expect(itemsMenu.position).toEqual({ x: vw / 4, y: vh / 2 - 1 });
+		expect(itemsMenu).not.toBe(tagsMenu);
+		expect(itemsMenu.position).toEqual({ x: (vw / 2 + vw) / 2, y: vh / 2 - 1 });
 		expect(itemsMenu.positionDocument).toBe(doc);
 		expect(itemsMenu.mouseEvent).toBeUndefined();
 
+		stubContainerRect(view, { left: 0, top: 0, right: vw / 2, bottom: vh / 2 });
 		await itemByTitle(pane, "Expand limit").click(evt);
 		const levelMenu = menuInstances[menuInstances.length - 1];
 		expect(levelMenu.position).toEqual({ x: vw / 4, y: vh / 2 - 1 });
@@ -516,7 +523,7 @@ describe("mobile pane-menu toolbar (Obsidian 1.16)", () => {
 			stubContainerRect(view, { left: 0, top: 98, right: 338, bottom: 874 });
 			const pane = openPaneMenu(view);
 			const evt = new MouseEvent("click", { clientX: 0, clientY: 0 });
-			await itemByTitle(pane, "Change sort order").click(evt);
+			await itemByTitle(pane, "Change tag sort order").click(evt);
 			const topMenu = menuInstances[menuInstances.length - 1];
 			expect(topMenu.position).toEqual({ x: 169, y: 873 });
 			expect(topMenu.positionDocument).toBe(doc);
@@ -532,23 +539,23 @@ describe("mobile pane-menu toolbar (Obsidian 1.16)", () => {
 		}
 	});
 
-	it("falls back to the event position when the container has no usable rect on affected mobile", async () => {
+	it("falls back to the event position for the direct tag menu when the container has no usable rect on affected mobile", async () => {
 		useAffectedMobile();
-		const { view } = createTagsView(createPlugin({ useMultiPaneList: true }), "tags");
+		const plugin = createPlugin({ sortTypeTag: "NAME_ASC" });
+		const { view } = createTagsView(plugin);
 		await openView(view);
 		stubContainerRect(view, { left: 0, top: 0, right: 0, bottom: 0 });
 
 		const pane = openPaneMenu(view);
 		const evt = new MouseEvent("click", { clientX: 33, clientY: 44 });
-		await itemByTitle(pane, "Change sort order").click(evt);
-		const topMenu = menuInstances[menuInstances.length - 1];
-		expect(topMenu.mouseEvent).toBe(evt);
-		expect(topMenu.position).toBeUndefined();
-
-		await itemByTitle(topMenu, "Tags").click(new MouseEvent("click", { clientX: 1, clientY: 2 }));
+		await itemByTitle(pane, "Change tag sort order").click(evt);
 		const tagsMenu = menuInstances[menuInstances.length - 1];
-		expect(tagsMenu.position).toEqual({ x: 33, y: 44 });
-		expect(tagsMenu.positionDocument).toBeUndefined();
+		expect(tagsMenu.mouseEvent).toBe(evt);
+		expect(tagsMenu.position).toBeUndefined();
+
+		await itemByTitle(tagsMenu, "Tag name Descending").click(new MouseEvent("click", { clientX: 1, clientY: 2 }));
+		await flushAsync();
+		expect(plugin.settings.sortTypeTag).toBe("NAME_DESC");
 	});
 
 	it("uses the viewport centre for keyboard events when the container rect is empty on affected mobile", async () => {
@@ -560,13 +567,7 @@ describe("mobile pane-menu toolbar (Obsidian 1.16)", () => {
 		const keyboard = () => new KeyboardEvent("click");
 
 		const pane = openPaneMenu(view);
-		await itemByTitle(pane, "Change sort order").click(keyboard());
-		const topMenu = menuInstances[menuInstances.length - 1];
-		expect(topMenu.position).toEqual({ x: vw / 2, y: vh / 2 });
-		expect(topMenu.positionDocument).toBe(doc);
-		expect(topMenu.mouseEvent).toBeUndefined();
-
-		await itemByTitle(topMenu, "Tags").click(keyboard());
+		await itemByTitle(pane, "Change tag sort order").click(keyboard());
 		const tagsMenu = menuInstances[menuInstances.length - 1];
 		expect(tagsMenu.position).toEqual({ x: vw / 2, y: vh / 2 });
 		expect(tagsMenu.positionDocument).toBe(doc);
@@ -626,7 +627,8 @@ describe("mobile pane-menu toolbar (Obsidian 1.16)", () => {
 		applyLanguagePreference("zh-CN");
 		const menu = openPaneMenu(view);
 		expect(titles(menu)).toContain("新建笔记");
-		expect(titles(menu)).toContain("更改排序方式");
+		expect(titles(menu)).toContain("更改排序方式 标签");
+		expect(titles(menu)).toContain("更改排序方式 条目");
 		expect(titles(menu)).toContain("搜索");
 		expect(titles(menu)).toContain("全部折叠");
 	});
@@ -684,5 +686,78 @@ describe("mobile pane-menu toolbar (Obsidian 1.16)", () => {
 			"Switch List/Tree",
 			"Pin",
 		]);
+	});
+
+	it("list view with empty tags keeps the single sort action on affected mobile", async () => {
+		useAffectedMobile();
+		const plugin = createPlugin({ useMultiPaneList: true });
+		const { view } = createListView(plugin, { togglePinned: vi.fn() });
+		await view.setState({ tags: [], title: "" }, {} as ViewStateResult);
+		await openView(view);
+
+		const pane = openPaneMenu(view);
+		expect(titles(pane)).toEqual([
+			"New note",
+			"Change sort order",
+			"Expand limit",
+			"Search",
+			"Switch List/Tree",
+			"Collapse all",
+			"Pin",
+		]);
+		await itemByTitle(pane, "Change sort order").click(new MouseEvent("click", { clientX: 0, clientY: 0 }));
+		const sortMenu = menuInstances[menuInstances.length - 1];
+		expect(titles(sortMenu)).toContain("Displaying name Ascending");
+	});
+
+	it("direct tag and item selections save settings and move checkmarks on reopen", async () => {
+		useAffectedMobile();
+		const plugin = createPlugin({ sortTypeTag: "NAME_ASC" });
+		const { view } = createTagsView(plugin);
+		await openView(view);
+		const tap = () => new MouseEvent("click", { clientX: 0, clientY: 0 });
+
+		const pane = openPaneMenu(view);
+		await itemByTitle(pane, "Change tag sort order").click(tap());
+		const tagsMenu = menuInstances[menuInstances.length - 1];
+		const descending = tagsMenu.items.find((entry) => entry.title === "Tag name Descending");
+		expect(descending!.click(tap())).toBeUndefined();
+		await flushAsync();
+		expect(plugin.settings.sortTypeTag).toBe("NAME_DESC");
+
+		await itemByTitle(pane, "Change item sort order").click(tap());
+		const itemsMenu = menuInstances[menuInstances.length - 1];
+		const fileDescending = itemsMenu.items.find((entry) => entry.title === "File name Descending");
+		expect(fileDescending!.click(tap())).toBeUndefined();
+		await flushAsync();
+		expect(plugin.settings.sortType).toBe("NAME_DESC");
+		expect(plugin.saveSettings).toHaveBeenCalled();
+
+		await itemByTitle(openPaneMenu(view), "Change tag sort order").click(tap());
+		const reopenedTags = menuInstances[menuInstances.length - 1];
+		expect(reopenedTags.items.find((entry) => entry.title === "Tag name Descending")?.icon).toBe("checkmark");
+		expect(reopenedTags.items.find((entry) => entry.title === "Tag name Ascending")?.icon).toBeUndefined();
+
+		await itemByTitle(openPaneMenu(view), "Change item sort order").click(tap());
+		const reopenedItems = menuInstances[menuInstances.length - 1];
+		expect(reopenedItems.items.find((entry) => entry.title === "File name Descending")?.icon).toBe("checkmark");
+		expect(reopenedItems.items.find((entry) => entry.title === "Displaying name Ascending")?.icon).toBeUndefined();
+	});
+
+	it("direct selection handles a rejected save without rejecting the click", async () => {
+		useAffectedMobile();
+		const plugin = createPlugin({ sortTypeTag: "NAME_ASC" });
+		plugin.saveSettings.mockImplementationOnce(() => Promise.reject(new Error("save failed")));
+		const { view } = createTagsView(plugin);
+		await openView(view);
+		const tap = () => new MouseEvent("click", { clientX: 0, clientY: 0 });
+
+		const pane = openPaneMenu(view);
+		await itemByTitle(pane, "Change tag sort order").click(tap());
+		const tagsMenu = menuInstances[menuInstances.length - 1];
+		const descending = tagsMenu.items.find((entry) => entry.title === "Tag name Descending");
+		expect(descending!.click(tap())).toBeUndefined();
+		await flushAsync();
+		expect(plugin.settings.sortTypeTag).toBe("NAME_DESC");
 	});
 });

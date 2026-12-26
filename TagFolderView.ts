@@ -56,6 +56,8 @@ export class TagFolderView extends TagFolderViewBase {
 					showMenu: this.showMenu.bind(this),
 					showLevelSelect: this.showLevelSelect.bind(this),
 					showOrder: this.showOrder.bind(this),
+					showTagOrder: this.showTagOrder.bind(this),
+					showItemOrder: this.showItemOrder.bind(this),
 					newNote: this.newNote.bind(this),
 					openScrollView: this.plugin.openScrollView.bind(this.plugin),
 					isViewSwitchable: this.plugin.settings.useMultiPaneList,
