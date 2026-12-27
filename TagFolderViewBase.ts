@@ -1,6 +1,6 @@
-import { ItemView, Menu, Notice, type App } from "obsidian";
-import { mount } from 'svelte'
+import { ItemView, Menu, Notice, Platform, requireApiVersion, type App } from "obsidian";
 import TagFolderPlugin from "./main";
+import type TagFolderViewComponent from "./TagFolderViewComponent.svelte";
 import {
 	OrderDirection,
 	OrderKeyItem,
@@ -62,94 +62,217 @@ function getRenameTargetTag(expandedTagsAll: string[]) {
 }
 
 export abstract class TagFolderViewBase extends ItemView {
-	component!: ReturnType<typeof mount>;
+	component!: ReturnType<typeof TagFolderViewComponent>;
 	plugin!: TagFolderPlugin;
 	navigation = false;
+
+	/**
+	 * On mobile 1.16+, the sidebar switcher covers the custom toolbar,
+	 * so actions move to the pane menu. Elsewhere they stay in the toolbar.
+	 */
+	protected get actionPlacement(): "toolbar" | "pane-menu" {
+		return Platform.isMobile && requireApiVersion("1.16.0") ? "pane-menu" : "toolbar";
+	}
 	async saveSettings(settings: TagFolderSettings) {
 		this.plugin.settings = { ...this.plugin.settings, ...settings };
 		await this.plugin.saveSettings();
 		this.plugin.updateFileCaches();
 	}
-	showOrder(evt: MouseEvent) {
-		const menu = new Menu();
 
-		const addItemOrders = (targetMenu: Menu) => {
-			for (const key in OrderKeyItem) {
-				for (const direction in OrderDirection) {
-					targetMenu.addItem((item) => {
-						const newSetting = `${key}_${direction}`;
-						item.setTitle(
-							tr(OrderKeyItem[key]) +
-							" " +
-							tr(OrderDirection[direction])
-						).onClick(async () => {
-							//@ts-ignore
-							this.plugin.settings.sortType = newSetting;
-							await this.plugin.saveSettings();
-						});
-						if (
-							newSetting == this.plugin.settings.sortType
-						) {
-							item.setIcon("checkmark");
-						}
-						return item;
-					});
-				}
+	/**
+	 * Adds the view actions to the pane menu in pane-menu mode.
+	 * In toolbar mode, no actions are added here.
+	 */
+	onPaneMenu(menu: Menu, source: string): void {
+		super.onPaneMenu(menu, source);
+		if (this.actionPlacement != "pane-menu") {
+			return;
+		}
+		const addPaneMenuItems = this.component?.addPaneMenuItems as ((menu: Menu) => void) | undefined;
+		addPaneMenuItems?.(menu);
+	}
+
+	/**
+	 * Returns the document and viewport for the view container, or
+	 * undefined when either is unavailable.
+	 */
+	private getOwnerViewport(): { doc: Document; viewport: Window } | undefined {
+		const containerEl = this.containerEl;
+		const doc = containerEl?.ownerDocument;
+		const viewport = doc?.defaultView;
+		if (!containerEl || !doc || !viewport) {
+			return undefined;
+		}
+		return { doc, viewport };
+	}
+
+	/**
+	 * Returns the bottom-centre placement in the sidebar document
+	 * for pane-menu mode, one CSS pixel above the visible bottom
+	 * edge and clamped to the visible top. Returns undefined when
+	 * the visible portion is empty or any measurement is not
+	 * finite, so callers can use their fallback.
+	 */
+	private getMobileMenuPlacement(): { position: { x: number; y: number }; doc: Document } | undefined {
+		const owner = this.getOwnerViewport();
+		if (!owner) {
+			return undefined;
+		}
+		const rect = this.containerEl.getBoundingClientRect();
+		const viewportWidth = owner.viewport.innerWidth;
+		const viewportHeight = owner.viewport.innerHeight;
+		if (![rect.left, rect.top, rect.right, rect.bottom, viewportWidth, viewportHeight].every(Number.isFinite)) {
+			return undefined;
+		}
+		const left = Math.max(rect.left, 0);
+		const top = Math.max(rect.top, 0);
+		const right = Math.min(rect.right, viewportWidth);
+		const bottom = Math.min(rect.bottom, viewportHeight);
+		if (right <= left || bottom <= top) {
+			return undefined;
+		}
+		return { position: { x: (left + right) / 2, y: Math.max(top, bottom - 1) }, doc: owner.doc };
+	}
+
+	/**
+	 * Returns the viewport centre and its document for the view, or
+	 * undefined when the viewport size is unavailable or unusable.
+	 */
+	private getViewportCentrePlacement(): { position: { x: number; y: number }; doc: Document } | undefined {
+		const owner = this.getOwnerViewport();
+		if (!owner) {
+			return undefined;
+		}
+		const viewportWidth = owner.viewport.innerWidth;
+		const viewportHeight = owner.viewport.innerHeight;
+		if (![viewportWidth, viewportHeight].every(Number.isFinite) || viewportWidth <= 0 || viewportHeight <= 0) {
+			return undefined;
+		}
+		return { position: { x: viewportWidth / 2, y: viewportHeight / 2 }, doc: owner.doc };
+	}
+
+	/**
+	 * Shows a view action menu.
+	 *
+	 * In pane-menu mode (mobile 1.16+), the menu is placed at the
+	 * bottom-centre of the visible view because native selection
+	 * events can report zero coordinates. If those pane bounds are
+	 * unavailable, mouse handling continues as on desktop, with a
+	 * primary menu shown at the mouse event and a submenu reusing
+	 * the original click coordinates. For other events, the viewport
+	 * centre is used, or the origin when it is unavailable.
+	 */
+	private showViewActionMenu(menu: Menu, evt: MouseEvent | KeyboardEvent, kind: "primary" | "submenu") {
+		if (this.actionPlacement == "pane-menu") {
+			const placement = this.getMobileMenuPlacement();
+			if (placement) {
+				menu.showAtPosition(placement.position, placement.doc);
+				return;
 			}
-		};
+		}
+		if (evt instanceof MouseEvent) {
+			if (kind == "submenu") {
+				menu.showAtPosition({ x: evt.x, y: evt.y });
+			} else {
+				menu.showAtMouseEvent(evt);
+			}
+			return;
+		}
+		const centre = this.getViewportCentrePlacement();
+		if (centre) {
+			menu.showAtPosition(centre.position, centre.doc);
+		} else {
+			menu.showAtPosition({ x: 0, y: 0 });
+		}
+	}
+
+	/**
+	 * Adds sort choices for `field` to a menu, marking the current
+	 * setting. The plugin is captured when the menu is built, so
+	 * each choice handler needs neither `this` nor an async callback.
+	 */
+	private addSortOrderItems<K extends "sortTypeTag" | "sortType">(
+		targetMenu: Menu,
+		field: K,
+		labels: Record<string, string>,
+	) {
+		const plugin = this.plugin;
+		const currentSetting = plugin.settings[field];
+		for (const key in labels) {
+			for (const direction in OrderDirection) {
+				const value = `${key}_${direction}` as TagFolderSettings[K];
+				targetMenu.addItem((item) => {
+					item.setTitle(`${tr(labels[key])} ${tr(OrderDirection[direction])}`);
+					item.onClick(() => {
+						try {
+							plugin.settings[field] = value;
+							void plugin.saveSettings().catch(() => {
+								new Notice(tr("Failed to save settings."));
+							});
+						} catch {
+							new Notice(tr("Failed to save settings."));
+						}
+					});
+					if (value == currentSetting) {
+						item.setIcon("checkmark");
+					}
+					return item;
+				});
+			}
+		}
+	}
+
+	/** Opens the tag sort choices directly, for the mobile pane menu. */
+	showTagOrder(evt: MouseEvent | KeyboardEvent) {
+		const menu = new Menu();
+		this.addSortOrderItems(menu, "sortTypeTag", OrderKeyTag);
+		this.showViewActionMenu(menu, evt, "primary");
+	}
+
+	/** Opens the item sort choices directly, for the mobile pane menu. */
+	showItemOrder(evt: MouseEvent | KeyboardEvent) {
+		const menu = new Menu();
+		this.addSortOrderItems(menu, "sortType", OrderKeyItem);
+		this.showViewActionMenu(menu, evt, "primary");
+	}
+
+	/**
+	 * Opens the sort menu for the current view. Tree views nest
+	 * tag and item choices under separate items, while list views
+	 * show the item choices directly.
+	 */
+	showOrder(evt: MouseEvent | KeyboardEvent) {
+		const menu = new Menu();
 
 		const isListView = this.getViewType() == VIEW_TYPE_TAGFOLDER_LIST;
 		if (!isListView) menu.addItem((item) => {
 			item.setTitle(tr("Tags"))
 				.setIcon("hashtag")
-				.onClick((evt2) => {
+				.onClick(() => {
 					const menu2 = new Menu();
-					for (const key in OrderKeyTag) {
-						for (const direction in OrderDirection) {
-							menu2.addItem((item) => {
-								const newSetting = `${key}_${direction}`;
-								item.setTitle(
-									tr(OrderKeyTag[key]) +
-									" " +
-									tr(OrderDirection[direction])
-								).onClick(async () => {
-									//@ts-ignore
-									this.plugin.settings.sortTypeTag =
-										newSetting;
-									await this.plugin.saveSettings();
-								});
-								if (
-									newSetting ==
-									this.plugin.settings.sortTypeTag
-								) {
-									item.setIcon("checkmark");
-								}
-								return item;
-							});
-						}
-					}
-					menu2.showAtPosition({ x: evt.x, y: evt.y });
+					this.addSortOrderItems(menu2, "sortTypeTag", OrderKeyTag);
+					this.showViewActionMenu(menu2, evt, "submenu");
 				});
 			return item;
 		});
 		if (isListView) {
-			addItemOrders(menu);
+			this.addSortOrderItems(menu, "sortType", OrderKeyItem);
 		} else {
 			menu.addItem((item) => {
 				item.setTitle(tr("Items"))
 					.setIcon("document")
-					.onClick((evt2) => {
+					.onClick(() => {
 						const menu2 = new Menu();
-						addItemOrders(menu2);
-						menu2.showAtPosition({ x: evt.x, y: evt.y });
+						this.addSortOrderItems(menu2, "sortType", OrderKeyItem);
+						this.showViewActionMenu(menu2, evt, "submenu");
 					});
 				return item;
 			});
 		}
-		menu.showAtMouseEvent(evt);
+		this.showViewActionMenu(menu, evt, "primary");
 	}
 
-	showLevelSelect(evt: MouseEvent) {
+	showLevelSelect(evt: MouseEvent | KeyboardEvent) {
 		const menu = new Menu();
 		const setLevel = async (level: number) => {
 			this.plugin.settings.expandLimit = level;
@@ -178,7 +301,7 @@ export abstract class TagFolderViewBase extends ItemView {
 
 			return item;
 		});
-		menu.showAtMouseEvent(evt);
+		this.showViewActionMenu(menu, evt, "primary");
 	}
 
 	abstract getViewType(): string;

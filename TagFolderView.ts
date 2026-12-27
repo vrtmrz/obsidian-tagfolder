@@ -29,7 +29,7 @@ export class TagFolderView extends TagFolderViewBase {
 		// this.setState({ viewType: this.viewType, type: this.getViewType() }, {});
 	}
 
-	newNote(evt: MouseEvent) {
+	newNote() {
 		const app = this.app as App & {
 			commands: { executeCommandById(id: string): boolean };
 		};
@@ -56,9 +56,12 @@ export class TagFolderView extends TagFolderViewBase {
 					showMenu: this.showMenu.bind(this),
 					showLevelSelect: this.showLevelSelect.bind(this),
 					showOrder: this.showOrder.bind(this),
+					showTagOrder: this.showTagOrder.bind(this),
+					showItemOrder: this.showItemOrder.bind(this),
 					newNote: this.newNote.bind(this),
 					openScrollView: this.plugin.openScrollView.bind(this.plugin),
 					isViewSwitchable: this.plugin.settings.useMultiPaneList,
+					actionPlacement: this.actionPlacement,
 					switchView: this.switchView.bind(this),
 					viewType: this.treeViewType,
 					saveSettings: this.saveSettings.bind(this),
