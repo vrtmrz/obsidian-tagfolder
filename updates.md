@@ -1,5 +1,7 @@
 ## 0.18.25
 
+27th December, 2026
+
 ### Fixes
 
 -   On Obsidian Mobile 1.16 and later, the sidebar view switcher could cover the TagFolder toolbar. Open **More options** (•••) beside the switcher to search, set the expansion limit or change the sort order for tags and notes separately.
