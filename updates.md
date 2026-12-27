@@ -1,4 +1,6 @@
-## Unreleased
+## 0.18.25
+
+27th December, 2026
 
 ### Fixes
 
